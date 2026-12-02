@@ -1,0 +1,73 @@
+import std::io::console;
+import std::io::file;
+import std::string;
+import std::debug;
+import std::io;
+import std::c;
+
+import extra::csv;
+
+import screen;
+    let Screen = screen::Screen;
+
+let Entry = struct {
+    let Status = enum {
+        Pending,
+        Closed,
+    };
+
+    stock   : mut []u8,
+    enter   : mut u32,
+    status  : mut Status,
+    exit    : mut u32,
+    strategy: mut []u8,
+    notes   : mut []u8,
+};
+
+let DB = extra::csv::CSV(Entry);
+
+let main = fn (args: [][]u8) -> i32 {
+    if buildInfo().backend != @QBE {
+        compileError("C backend is not supported.");
+    }
+
+    if args.len != 1 {
+        std::io::console::error("Expected an file path.");
+        return 1;
+    }
+
+    let filePath = args[0];
+    let gpa = std::c::Allocator; 
+
+    let file: mut std::io::file::Input = undefined;
+    switch std::io::file::Input::open(gpa, filePath, false) {
+        @Ok -> |f| file = f;
+        else -> {
+            std::io::console::error("Failed to open input file.");
+            return 1;
+        }
+    }
+
+    let stream = file.&.stream();
+
+    let db: mut DB = undefined;
+    switch DB::fromStream(gpa, stream) {
+        @Some -> |s| db = s;
+        else -> {
+            std::io::console::error("Failed to read input file.");
+            return 1;
+        }
+    }
+    _ = stream.close();
+
+    let stdout = std::io::StdOut();
+    let stdin  = std::io::StdIn();
+
+    switch screen::init(gpa) {
+        @Ok -> |scr| {
+        }
+        else -> return 1;
+    }
+    
+    return 0;
+};

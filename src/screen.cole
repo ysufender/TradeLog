@@ -1,0 +1,23 @@
+import std::memory::allocator;
+    let Allocator = std::memory::allocator::Allocator;
+import std;
+    let Res = std::Result;
+
+import microui as mu;
+import raylib as rl;
+
+pub let Screen = struct {
+    ctx: *mut mu::mu_Context,
+};
+
+pub let init = fn (gpa: Allocator) -> Res(Screen, void) {
+    let screen: mut Screen = undefined;
+    switch gpa.create(mu::mu_Context)() {
+        @Ok -> |ctx| screen = (ctx);
+        else -> return (@Err, ());
+    }
+    
+    mu::mu_init(screen.ctx);
+
+    return (@Ok, screen);
+};
