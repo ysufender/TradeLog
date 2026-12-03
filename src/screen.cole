@@ -1,10 +1,14 @@
 import std::memory::allocator;
+import std::io::memorystream;
+import std::io::stream;
 import std::debug;
+import std::fmt;
 import std;
 
 import microui as mu;
 import raylib as rl;
 
+let MemoryStream = std::io::memorystream::MemoryStream;
 let Allocator = std::memory::allocator::Allocator;
 let Res = std::Result;
 
@@ -23,8 +27,24 @@ pub let Screen = struct {
     
     let input = fn (self: *mut Screen) -> void {
         rl::PollInputEvents();
+        
+        let mouseX = rl::GetMouseX();
+        let mouseY = rl::GetMouseY();
+        
         if rl::IsKeyPressed(rl::KeyboardKey::ESCAPE) {
             rl::CloseWindow();
+        }
+        if rl::IsMouseButtonDown(rl::MouseButton::LEFT) {
+            mu::mu_input_mousedown(self.ctx, mouseX, mouseY, mu::MU_MOUSE_LEFT);
+        }
+        if rl::IsMouseButtonDown(rl::MouseButton::RIGHT) {
+            mu::mu_input_mousedown(self.ctx, mouseX, mouseY, mu::MU_MOUSE_RIGHT);
+        }
+        if rl::IsMouseButtonUp(rl::MouseButton::LEFT) {
+            mu::mu_input_mouseup(self.ctx, mouseX, mouseY, mu::MU_MOUSE_LEFT);
+        }
+        if rl::IsMouseButtonUp(rl::MouseButton::RIGHT) {
+            mu::mu_input_mouseup(self.ctx, mouseX, mouseY, mu::MU_MOUSE_RIGHT);
         }
         
         let delta = rl::GetMouseDelta();
@@ -33,6 +53,30 @@ pub let Screen = struct {
     
     let process = fn (self: *mut Screen) -> void {
         mu::mu_begin(self.ctx);
+            if mu::mu_begin_window(self.ctx, "Demo Window", mu::mu_rect(40, 40, 300, 450)) > 0 {
+                if mu::mu_header(self.ctx, "Window Info") > 0 {
+                    let buf: mut [64]mut u8 = undefined;
+                    let mstream = MemoryStream::init(buf[0..64]);
+                    let out = mstream.&.ostream();
+                    
+                    let win = mu::mu_get_current_container(self.ctx);
+                    
+                    let widths = #(@noComptime) [2]c_int(2, 54);
+                    mu::mu_layout_row(self.ctx, 2, widths.ptr, 0);
+                    
+                    mu::mu_label(self.ctx, "Position:");
+                    _ = std::fmt::write("%, %\0", (u32, u32))((win.rect.x, win.rect.y), out);
+                    mu::mu_label(self.ctx, unsafeCast(mstream.&.slice().ptr));
+                    _ = out.seek(0, std::io::stream::Base::Start);
+                    
+                    mu::mu_label(self.ctx, "Size:");
+                    _ = std::fmt::write("%, %\0", (u32, u32))((win.rect.w, win.rect.h), out); 
+                    mu::mu_label(self.ctx, unsafeCast(mstream.&.slice().ptr));
+                    
+                    _ = out.close();
+                }
+                mu::mu_end_window(self.ctx);
+            }
         mu::mu_end(self.ctx);
     };
     
@@ -42,6 +86,12 @@ pub let Screen = struct {
         
         let cmd: mut *mut mu::mu_Command = undefined;
         while mu::mu_next_command(self.ctx, cmd.&) > 0 {
+            if cmd.type == mu::MU_COMMAND_TEXT {
+                rl::DrawText(cmd.text.str, cmd.text.pos.x, cmd.text.pos.y, rl::GetFontDefault().baseSize, mtrlc(cmd.text.color));
+            }
+            if cmd.type == mu::MU_COMMAND_RECT {
+                rl::DrawRectangle(cmd.rect.rect.x, cmd.rect.rect.y, cmd.rect.rect.w, cmd.rect.rect.h, mtrlc(cmd.rect.color));
+            }
         }
         
         rl::EndDrawing();
@@ -63,6 +113,10 @@ pub let init = fn (gpa: Allocator) -> Res(Screen, void) {
     screen.ctx.text_height = text_height;
     
     return (@Ok, screen);
+};
+
+let mtrlc = fn (col: mu::mu_Color) -> rl::Color {
+    return (col.r, col.g, col.b, col.a);
 };
 
 let text_width = fn (font: mu::mu_Font, text: [@c]c_char, len: c_int) -> c_int {
