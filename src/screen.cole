@@ -34,21 +34,20 @@ pub let Screen = struct {
         if rl::IsKeyPressed(rl::KeyboardKey::ESCAPE) {
             rl::CloseWindow();
         }
-        if rl::IsMouseButtonDown(rl::MouseButton::LEFT) {
+        if rl::IsMouseButtonPressed(rl::MouseButton::LEFT) {
             mu::mu_input_mousedown(self.ctx, mouseX, mouseY, mu::MU_MOUSE_LEFT);
         }
-        if rl::IsMouseButtonDown(rl::MouseButton::RIGHT) {
+        if rl::IsMouseButtonPressed(rl::MouseButton::RIGHT) {
             mu::mu_input_mousedown(self.ctx, mouseX, mouseY, mu::MU_MOUSE_RIGHT);
         }
-        if rl::IsMouseButtonUp(rl::MouseButton::LEFT) {
+        if rl::IsMouseButtonReleased(rl::MouseButton::LEFT) {
             mu::mu_input_mouseup(self.ctx, mouseX, mouseY, mu::MU_MOUSE_LEFT);
         }
-        if rl::IsMouseButtonUp(rl::MouseButton::RIGHT) {
+        if rl::IsMouseButtonReleased(rl::MouseButton::RIGHT) {
             mu::mu_input_mouseup(self.ctx, mouseX, mouseY, mu::MU_MOUSE_RIGHT);
         }
         
-        let delta = rl::GetMouseDelta();
-        mu::mu_input_mousemove(self.ctx, cast(delta.x), cast(delta.y));
+        mu::mu_input_mousemove(self.ctx, mouseX, mouseY);
     };
     
     let process = fn (self: *mut Screen) -> void {
@@ -87,7 +86,7 @@ pub let Screen = struct {
         let cmd: mut *mut mu::mu_Command = undefined;
         while mu::mu_next_command(self.ctx, cmd.&) > 0 {
             if cmd.type == mu::MU_COMMAND_TEXT {
-                rl::DrawText(cmd.text.str, cmd.text.pos.x, cmd.text.pos.y, rl::GetFontDefault().baseSize, mtrlc(cmd.text.color));
+                rl::DrawText(cmd.text.str.ptr, cmd.text.pos.x, cmd.text.pos.y, rl::GetFontDefault().baseSize, mtrlc(cmd.text.color));
             }
             if cmd.type == mu::MU_COMMAND_RECT {
                 rl::DrawRectangle(cmd.rect.rect.x, cmd.rect.rect.y, cmd.rect.rect.w, cmd.rect.rect.h, mtrlc(cmd.rect.color));

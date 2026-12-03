@@ -159,7 +159,7 @@ pub let mu_TextCommand = #(@extern) struct {
     font: mut mu_Font,
     pos: mut mu_Vec2,
     color: mut mu_Color,
-    str: mut [@c]mut c_char,
+    str: mut [1]mut c_char,
 };
 
 pub let mu_IconCommand = #(@extern) struct {
