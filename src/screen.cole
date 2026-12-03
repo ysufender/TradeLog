@@ -55,12 +55,13 @@ pub let init = fn (gpa: Allocator) -> Res(Screen, void) {
         else -> return (@Err, ());
     }
     
+    rl::InitWindow(720, 405, "TradeLog");
+    mu::mu_init(screen.ctx);
+    
+    
     screen.ctx.text_width = text_width;
     screen.ctx.text_height = text_height;
     
-    rl::InitWindow(720, 405, "TradeLog");
-    mu::mu_init(screen.ctx);
-
     return (@Ok, screen);
 };
 
