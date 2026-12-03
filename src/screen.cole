@@ -1,23 +1,77 @@
 import std::memory::allocator;
-    let Allocator = std::memory::allocator::Allocator;
+import std::debug;
 import std;
-    let Res = std::Result;
 
 import microui as mu;
 import raylib as rl;
 
+let Allocator = std::memory::allocator::Allocator;
+let Res = std::Result;
+
 pub let Screen = struct {
-    ctx: *mut mu::mu_Context,
+    ctx: mut *mut mu::mu_Context,
+
+    pub let loop = fn (self: *mut Screen) -> void {
+        self.input();
+        self.process();
+        self.render();
+    };
+
+    pub let shouldClose = fn (self: *Screen) -> bool {
+        return rl::WindowShouldClose();
+    };
+    
+    let input = fn (self: *mut Screen) -> void {
+        rl::PollInputEvents();
+        if rl::IsKeyPressed(rl::KeyboardKey::ESCAPE) {
+            rl::CloseWindow();
+        }
+        
+        let delta = rl::GetMouseDelta();
+        mu::mu_input_mousemove(self.ctx, cast(delta.x), cast(delta.y));
+    };
+    
+    let process = fn (self: *mut Screen) -> void {
+        mu::mu_begin(self.ctx);
+        mu::mu_end(self.ctx);
+    };
+    
+    let render = fn (self: *mut Screen) -> void {
+        rl::BeginDrawing();
+        rl::ClearBackground(rl::Color::Black);
+        
+        let cmd: mut *mut mu::mu_Command = undefined;
+        while mu::mu_next_command(self.ctx, cmd.&) > 0 {
+        }
+        
+        rl::EndDrawing();
+    };
 };
 
 pub let init = fn (gpa: Allocator) -> Res(Screen, void) {
     let screen: mut Screen = undefined;
     switch gpa.create(mu::mu_Context)() {
-        @Ok -> |ctx| screen = (ctx);
+        @Ok -> |ctx| screen.ctx = ctx;
         else -> return (@Err, ());
     }
     
+    screen.ctx.text_width = text_width;
+    screen.ctx.text_height = text_height;
+    
+    rl::InitWindow(720, 405, "TradeLog");
     mu::mu_init(screen.ctx);
 
     return (@Ok, screen);
 };
+
+let text_width = fn (font: mu::mu_Font, text: [@c]c_char, len: c_int) -> c_int {
+    if len == -1 { return strlen(text); }
+    let baseSize = rl::GetFontDefault().baseSize;
+    return len * baseSize;
+};
+
+let text_height = fn (font: mu::mu_Font) -> c_int {
+    return rl::GetFontDefault().baseSize;
+};
+
+let strlen = #(@extern) fn (str: mut [@c]c_char) -> mut c_int { };

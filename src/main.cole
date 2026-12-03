@@ -60,13 +60,17 @@ let main = fn (args: [][]u8) -> i32 {
     }
     _ = stream.close();
 
-    let stdout = std::io::StdOut();
-    let stdin  = std::io::StdIn();
-
+    let window: mut Screen = undefined;
     switch screen::init(gpa) {
-        @Ok -> |scr| {
+        @Ok -> |scr| window = scr;
+        else -> {
+            std::io::console::error("Failed to create window");
+            return 1;
         }
-        else -> return 1;
+    }
+    
+    while !window.&.shouldClose() {
+        window.&.loop();
     }
     
     return 0;
