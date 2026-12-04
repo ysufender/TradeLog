@@ -14,6 +14,7 @@ let Res = std::Result;
 
 pub let Screen = struct {
     ctx: mut *mut mu::mu_Context,
+    close: mut bool,
 
     pub let loop = fn (self: *mut Screen) -> void {
         self.input();
@@ -22,18 +23,14 @@ pub let Screen = struct {
     };
 
     pub let shouldClose = fn (self: *Screen) -> bool {
-        return rl::WindowShouldClose();
+        return rl::WindowShouldClose() or self.close;
     };
     
     let input = fn (self: *mut Screen) -> void {
-        rl::PollInputEvents();
-        
         let mouseX = rl::GetMouseX();
         let mouseY = rl::GetMouseY();
+        mu::mu_input_mousemove(self.ctx, mouseX, mouseY);
         
-        if rl::IsKeyPressed(rl::KeyboardKey::ESCAPE) {
-            rl::CloseWindow();
-        }
         if rl::IsMouseButtonPressed(rl::MouseButton::LEFT) {
             mu::mu_input_mousedown(self.ctx, mouseX, mouseY, mu::MU_MOUSE_LEFT);
         }
@@ -46,35 +43,15 @@ pub let Screen = struct {
         if rl::IsMouseButtonReleased(rl::MouseButton::RIGHT) {
             mu::mu_input_mouseup(self.ctx, mouseX, mouseY, mu::MU_MOUSE_RIGHT);
         }
-        
-        mu::mu_input_mousemove(self.ctx, mouseX, mouseY);
     };
     
     let process = fn (self: *mut Screen) -> void {
         mu::mu_begin(self.ctx);
-            if mu::mu_begin_window(self.ctx, "Demo Window", mu::mu_rect(40, 40, 300, 450)) > 0 {
-                if mu::mu_header(self.ctx, "Window Info") > 0 {
-                    let buf: mut [64]mut u8 = undefined;
-                    let mstream = MemoryStream::init(buf[0..64]);
-                    let out = mstream.&.ostream();
-                    
-                    let win = mu::mu_get_current_container(self.ctx);
-                    
-                    let widths = #(@noComptime) [2]c_int(2, 54);
-                    mu::mu_layout_row(self.ctx, 2, widths.ptr, 0);
-                    
-                    mu::mu_label(self.ctx, "Position:");
-                    _ = std::fmt::write("%, %\0", (u32, u32))((win.rect.x, win.rect.y), out);
-                    mu::mu_label(self.ctx, unsafeCast(mstream.&.slice().ptr));
-                    _ = out.seek(0, std::io::stream::Base::Start);
-                    
-                    mu::mu_label(self.ctx, "Size:");
-                    _ = std::fmt::write("%, %\0", (u32, u32))((win.rect.w, win.rect.h), out); 
-                    mu::mu_label(self.ctx, unsafeCast(mstream.&.slice().ptr));
-                    
-                    _ = out.close();
-                }
+            if mu::mu_begin_window(self.ctx, "TradeLog", mu::mu_rect(40, 40, 720, 405)) > 0 {
                 mu::mu_end_window(self.ctx);
+            }
+            else {
+                self.close = true;
             }
         mu::mu_end(self.ctx);
     };
@@ -86,10 +63,17 @@ pub let Screen = struct {
         let cmd: mut *mut mu::mu_Command = undefined;
         while mu::mu_next_command(self.ctx, cmd.&) > 0 {
             if cmd.type == mu::MU_COMMAND_TEXT {
-                rl::DrawText(cmd.text.str.ptr, cmd.text.pos.x, cmd.text.pos.y, rl::GetFontDefault().baseSize, mtrlc(cmd.text.color));
+                rl::DrawText(cmd.text.str[0].&, cmd.text.pos.x, cmd.text.pos.y, rl::GetFontDefault().baseSize, mtrlc(cmd.text.color));
             }
-            if cmd.type == mu::MU_COMMAND_RECT {
+            else if cmd.type == mu::MU_COMMAND_RECT {
                 rl::DrawRectangle(cmd.rect.rect.x, cmd.rect.rect.y, cmd.rect.rect.w, cmd.rect.rect.h, mtrlc(cmd.rect.color));
+            }
+            else if cmd.type == mu::MU_COMMAND_CLIP {
+                rl::BeginScissorMode(cmd.clip.rect.x, cmd.clip.rect.y, cmd.clip.rect.w, cmd.clip.rect.h);
+                rl::EndScissorMode();
+            }
+            else if cmd.type == mu::MU_COMMAND_ICON {
+                drawIcon(cmd.icon.id, cmd.icon.rect, cmd.icon.color);
             }
         }
         
@@ -107,11 +91,44 @@ pub let init = fn (gpa: Allocator) -> Res(Screen, void) {
     rl::InitWindow(720, 405, "TradeLog");
     mu::mu_init(screen.ctx);
     
-    
     screen.ctx.text_width = text_width;
     screen.ctx.text_height = text_height;
     
+    rl::ToggleBorderlessWindowed();
+    rl::ToggleFullscreen();
+    
     return (@Ok, screen);
+};
+
+let drawIcon = fn (id: u32, rect: mu::mu_Rect, col: mu::mu_Color) -> void {
+    let Icon = enum {
+        CLOSE     = 1,
+        CHECK     = 2,
+        COLLAPSED = 3,
+        EXPANDED  = 4,
+        MAX       = 5,
+    };
+    
+    let MARGIN = 3;
+    
+    switch as(Icon, cast(id)) {
+        @CLOSE -> {
+            rl::DrawLine(rect.x, rect.y, rect.x + rect.w, rect.y + rect.h, mtrlc(col));
+            rl::DrawLine(rect.x + rect.w, rect.y, rect.x, rect.y + rect.h, mtrlc(col));
+        }
+        @CHECK -> {
+            rl::DrawLine(rect.x, rect.y + rect.h / 2, rect.x + rect.w / 2, rect.y, mtrlc(col));
+            rl::DrawLine(rect.x + rect.w, rect.y, rect.x, rect.y + rect.h, mtrlc(col));
+        }
+        @COLLAPSED -> {
+            rl::DrawLine(rect.x, rect.y + rect.h / 2, rect.x + rect.w, rect.y + rect.h / 2, mtrlc(col));
+        }
+        @EXPANDED -> {
+            rl::DrawRectangle(rect.x, rect.y, rect.w, rect.h, mtrlc(col));
+        }
+        @MAX -> {
+        }
+    }
 };
 
 let mtrlc = fn (col: mu::mu_Color) -> rl::Color {
@@ -119,13 +136,10 @@ let mtrlc = fn (col: mu::mu_Color) -> rl::Color {
 };
 
 let text_width = fn (font: mu::mu_Font, text: [@c]c_char, len: c_int) -> c_int {
-    if len == -1 { return strlen(text); }
     let baseSize = rl::GetFontDefault().baseSize;
-    return len * baseSize;
+    return rl::MeasureText(text, baseSize);
 };
 
 let text_height = fn (font: mu::mu_Font) -> c_int {
     return rl::GetFontDefault().baseSize;
 };
-
-let strlen = #(@extern) fn (str: mut [@c]c_char) -> mut c_int { };
