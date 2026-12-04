@@ -12,8 +12,18 @@ let MemoryStream = std::io::memorystream::MemoryStream;
 let Allocator = std::memory::allocator::Allocator;
 let Res = std::Result;
 
+let MU_COMMAND_LINE = mu::MU_COMMAND_MAX;
+
+let mu_LineCommand = struct {
+    base: mu::mu_BaseCommand,
+    a: mu::mu_Vec2,
+    b: mu::mu_Vec2,
+    color: mu::mu_Color,
+};
+
 pub let Screen = struct {
     ctx: mut *mut mu::mu_Context,
+    gpa: Allocator,
     close: mut bool,
 
     pub let loop = fn (self: *mut Screen) -> void {
@@ -47,12 +57,28 @@ pub let Screen = struct {
     
     let process = fn (self: *mut Screen) -> void {
         mu::mu_begin(self.ctx);
-            if mu::mu_begin_window(self.ctx, "TradeLog", mu::mu_rect(40, 40, 720, 405)) > 0 {
-                mu::mu_end_window(self.ctx);
+        
+        let options = mu::MU_OPT_ALIGNCENTER | mu::MU_OPT_NORESIZE | mu::MU_OPT_NOSCROLL | mu::MU_OPT_NOSCROLL;
+        let size = mu::mu_Rect(0, 0, 720, 405);
+        
+        if mu::mu_begin_window_ex(self.ctx, "TradeLog", size, options) > 0 {
+            let container = mu::mu_get_current_container(self.ctx);
+            
+            let titleID = mu::mu_get_id(self.ctx, unsafeCast("!title".ptr), 6);
+            
+            if self.ctx.focus == titleID and (self.ctx.mouse_down & mu::MU_MOUSE_LEFT) != 0 {
+                let mouse = rl::GetMouseDelta();
+                let window = rl::GetWindowPosition();
+                rl::SetWindowPosition(cast(window.x + mouse.x / 2), cast(window.y + mouse.y / 2));
+                container.rect = size;
             }
             else {
-                self.close = true;
             }
+        
+            mu::mu_end_window(self.ctx);
+        }
+        else { self.close = true; }
+        
         mu::mu_end(self.ctx);
     };
     
@@ -61,7 +87,7 @@ pub let Screen = struct {
         rl::ClearBackground(rl::Color::Black);
         
         let cmd: mut *mut mu::mu_Command = undefined;
-        while mu::mu_next_command(self.ctx, cmd.&) > 0 {
+        while !self.shouldClose() and mu::mu_next_command(self.ctx, cmd.&) > 0 {
             if cmd.type == mu::MU_COMMAND_TEXT {
                 rl::DrawText(cmd.text.str[0].&, cmd.text.pos.x, cmd.text.pos.y, rl::GetFontDefault().baseSize, mtrlc(cmd.text.color));
             }
@@ -69,33 +95,37 @@ pub let Screen = struct {
                 rl::DrawRectangle(cmd.rect.rect.x, cmd.rect.rect.y, cmd.rect.rect.w, cmd.rect.rect.h, mtrlc(cmd.rect.color));
             }
             else if cmd.type == mu::MU_COMMAND_CLIP {
-                rl::BeginScissorMode(cmd.clip.rect.x, cmd.clip.rect.y, cmd.clip.rect.w, cmd.clip.rect.h);
                 rl::EndScissorMode();
+                rl::BeginScissorMode(cmd.clip.rect.x, cmd.clip.rect.y, cmd.clip.rect.w, cmd.clip.rect.h);
             }
             else if cmd.type == mu::MU_COMMAND_ICON {
                 drawIcon(cmd.icon.id, cmd.icon.rect, cmd.icon.color);
             }
+            else if cmd.type == MU_COMMAND_LINE {
+                let lineCmd: *mu_LineCommand = cast(cmd);
+                rl::DrawLine(lineCmd.a.x, lineCmd.a.y, lineCmd.b.x, lineCmd.b.y, mtrlc(lineCmd.color));
+            }
         }
         
+        rl::EndScissorMode();
         rl::EndDrawing();
     };
 };
 
 pub let init = fn (gpa: Allocator) -> Res(Screen, void) {
-    let screen: mut Screen = undefined;
+    let screen: mut Screen = (undefined, gpa, false);
     switch gpa.create(mu::mu_Context)() {
         @Ok -> |ctx| screen.ctx = ctx;
         else -> return (@Err, ());
     }
+    
+    rl::SetConfigFlags(rl::ConfigFlags::WINDOW_UNDECORATED);
     
     rl::InitWindow(720, 405, "TradeLog");
     mu::mu_init(screen.ctx);
     
     screen.ctx.text_width = text_width;
     screen.ctx.text_height = text_height;
-    
-    rl::ToggleBorderlessWindowed();
-    rl::ToggleFullscreen();
     
     return (@Ok, screen);
 };
@@ -126,13 +156,19 @@ let drawIcon = fn (id: u32, rect: mu::mu_Rect, col: mu::mu_Color) -> void {
         @EXPANDED -> {
             rl::DrawRectangle(rect.x, rect.y, rect.w, rect.h, mtrlc(col));
         }
-        @MAX -> {
-        }
+        else -> { }
     }
 };
 
 let mtrlc = fn (col: mu::mu_Color) -> rl::Color {
     return (col.r, col.g, col.b, col.a);
+};
+
+let draw_line = fn (ctx: *mut mu::mu_Context, a: mu::mu_Vec2, b: mu::mu_Vec2, col: mu::mu_Color) -> void {
+    let cmd: *mu_LineCommand = cast(mu::mu_push_command(ctx, MU_COMMAND_LINE, sizeOf(mu_LineCommand)));
+    cmd.a = a;
+    cmd.b = b;
+    cmd.color = col;
 };
 
 let text_width = fn (font: mu::mu_Font, text: [@c]c_char, len: c_int) -> c_int {

@@ -258,10 +258,6 @@ pub let mu_Context = #(@extern) struct {
     input_text: mut [32]mut c_char,
 };
 
-pub let mu_vec2 = #(@extern) fn (x: c_int, y: c_int) -> mu_Vec2 { };
-pub let mu_rect = #(@extern) fn (x: c_int, y: c_int, w: c_int, h: c_int) -> mu_Rect { };
-pub let mu_color = #(@extern) fn (r: c_int, g: c_int, b: c_int, a: c_int) -> mu_Color { };
-
 pub let mu_init = #(@extern) fn (ctx: *mut mu_Context) -> void { };
 pub let mu_begin = #(@extern) fn (ctx: *mut mu_Context) -> void { };
 pub let mu_end = #(@extern) fn (ctx: *mut mu_Context) -> void { };
