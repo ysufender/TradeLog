@@ -1,8 +1,8 @@
 local Efile = require "efile"
 
 local cole =
-    "cole-v0.2.3-fast-linux-x86_64"
-    -- "cole-v0.2.3-debug-linux-x86_64"
+    "cole-v0.2.4-fast-linux-x86_64"
+    -- "cole-v0.2.4-debug-linux-x86_64"
     -- "../Cole/zig-out/bin/cole-debug"
 
 ---@class Project.Settings

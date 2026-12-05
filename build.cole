@@ -1,0 +1,71 @@
+import std::fmt;
+import std::io;
+import std::c;
+
+import extra::build as Build;
+
+let NAME = "tradelog";
+let VERSION = "0.0.1";
+
+let COLE = "cole-v0.2.3-fast-linux-x86_64";
+
+let CFLAGS = [][]u8(
+    "--supress-warnings",
+    "-I",
+    "src",
+    "-I",
+    "../Cole/stdlib",
+    "-o",
+    "tradelog"
+);
+
+let DEPENDENCIES = []Dependency(
+    (@Build,
+        "https://github.com/rxi/microui.git",
+        (
+            "gcc -c src/micrui.c -o microui.o",
+            "ar rcs libmicroui.a microui.o",
+        ),
+        ("src"),
+        ("libmicroui.a")
+    ),
+
+    (@Link, (
+        "raylib",
+    ))
+);
+
+let Dependency = union(enum) {
+    Build: struct {
+        url: []u8,
+        action: [][]u8,
+        dirs: [][]u8,
+        link: [][]u8,
+    },
+    Link: [][]u8,
+};
+
+let main = fn (args: [][]u8) -> i32 {
+    let stdout = std::io::StdOut();
+    let gpa = std::c::Allocator;
+
+    let project = Build::Project
+        ::init(gpa, NAME)
+
+        .step(Build::Step
+            ::init(gpa, "all", Build::Step::DefaultOptions)
+            .command("echo 'Hello World'")
+            .dependOnFile("build.cole")
+            .dependOnStep("test"))
+
+        .step(Build::Step
+            ::init(gpa, "test", Build::Step::DefaultOptions)
+            .command("zig build test"));
+
+    switch project.build("all") {
+        @Some -> |err| std::fmt::print("Error while building project: %", ([]u8))((err), stdout);
+        else -> _ = stdout.writeline("Success!");
+    }
+
+    return 0;
+};
